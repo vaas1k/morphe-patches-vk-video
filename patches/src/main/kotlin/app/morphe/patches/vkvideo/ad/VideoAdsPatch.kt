@@ -40,7 +40,10 @@ internal object VideoAdvertisementsRepoDFingerprint : Fingerprint(
 internal object VideoAdLayoutAFingerprint : Fingerprint(
     definingClass = "Lcom/vk/libvideo/design/view/ad/VideoAdLayout;",
     returnType = "V",
-    parameters = listOf("L", "L", "L", "L", "L", "Lkotlin/Lazy;")
+    custom = { method, _ ->
+        method.name != "<init>" &&
+            method.parameterTypes.lastOrNull()?.toString() == "Lkotlin/Lazy;"
+    }
 )
 
 // VideoFileOld (com.vk.dto.common.VideoFileOld): ad getters
@@ -95,9 +98,13 @@ internal object VideoGrowthTrapsManagerCFingerprint : Fingerprint(
 )
 
 internal object VideoGrowthTrapLauncherAFingerprint : Fingerprint(
-    custom = { _, classDef -> classDef.sourceFile == "VideoGrowthTrapLauncherImpl.kt" && !classDef.type.contains("\$") },
-    returnType = "V",
-    parameters = listOf("Landroid/content/Context;", "L", "L", "L", "L", "L")
+    custom = { method, classDef ->
+        classDef.sourceFile == "VideoGrowthTrapLauncherImpl.kt" &&
+            !classDef.type.contains("\$") &&
+            method.name != "<init>" &&
+            method.parameterTypes.firstOrNull()?.toString() == "Landroid/content/Context;"
+    },
+    returnType = "V"
 )
 
 @Suppress("unused")
@@ -127,9 +134,9 @@ val videoAdsPatch = bytecodePatch(
         }
 
         // Prevent VideoAdLayout from showing ad overlays in video player
-        VideoAdLayoutAFingerprint.methodOrNull?.apply {
+        val adLayoutPatched = VideoAdLayoutAFingerprint.methodOrNull?.apply {
             addInstructions(0, "return-void")
-        }
+        } != null
 
         // Return null for video file ad getters so player sees no attached ad streams
         VideoFileOldInstreamAdFingerprint.methodOrNull?.apply {
@@ -166,8 +173,10 @@ val videoAdsPatch = bytecodePatch(
             addInstructions(0, "return-void")
         }
 
-        VideoGrowthTrapLauncherAFingerprint.methodOrNull?.apply {
+        val trapLauncherPatched = VideoGrowthTrapLauncherAFingerprint.methodOrNull?.apply {
             addInstructions(0, "return-void")
-        }
+        } != null
+
+        println("VideoAdsPatch: VideoAdLayout=${if (adLayoutPatched) "matched" else "MISS"}, VideoGrowthTrapLauncher=${if (trapLauncherPatched) "matched" else "MISS"}")
     }
 }
