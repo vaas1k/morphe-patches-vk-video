@@ -4,8 +4,12 @@ import app.morphe.patcher.patch.Option
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO
-import app.morphe.util.asSequence
 import org.w3c.dom.Element
+import org.w3c.dom.Node
+import org.w3c.dom.NodeList
+
+private fun NodeList.asSequence(): Sequence<Node> =
+    (0 until length).asSequence().map { item(it) }
 
 private lateinit var packageNameOption: Option<String>
 
