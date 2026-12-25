@@ -28,11 +28,11 @@
 ## 🛡️ Проверка на вирусы
 
 <!-- AV_SCAN_START -->
-[![Jotti AV: 0/14 угроз](https://img.shields.io/badge/Jotti%20AV-0%2F14%20%D1%83%D0%B3%D1%80%D0%BE%D0%B7-brightgreen?style=flat-square)](https://virusscan.jotti.org/ru-RU/filescanjob/by7lh0l12l)
+[![Jotti AV: 0/14 угроз](https://img.shields.io/badge/Jotti%20AV-0%2F14%20%D1%83%D0%B3%D1%80%D0%BE%D0%B7-brightgreen?style=flat-square)](https://virusscan.jotti.org/ru-RU/filescanjob/t4g9opfed0)
 
 | Файл | Релиз | Результат | Дата проверки | SHA-256 | Отчёт |
 |---|---|---|---|---|---|
-| `patches-1.7.1.mpp` | `v1.7.1` | Чисто (`0/14` угроз) | 25 декабря 2026 г. в 12:26:38 GMT+1 | `2079270b2c39d9127134ea914e1ff60122191aa00e84d87773c044037784c0a5` | [Открыть отчёт на Jotti ↗](https://virusscan.jotti.org/ru-RU/filescanjob/by7lh0l12l) |
+| `patches-1.8.0.mpp` | `v1.8.0` | Чисто (`0/14` угроз) | 25 декабря 2026 г. в 13:53:47 GMT+1 | `2c62e2ae6e270786e09bba846f8b289fc409e71c65c55a881d4984b9a7515156` | [Открыть отчёт на Jotti ↗](https://virusscan.jotti.org/ru-RU/filescanjob/t4g9opfed0) |
 
 <details>
 <summary>Подробные результаты (14 антивирусов)</summary>
