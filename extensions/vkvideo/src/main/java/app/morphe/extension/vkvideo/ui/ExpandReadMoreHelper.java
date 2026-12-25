@@ -100,7 +100,7 @@ public final class ExpandReadMoreHelper {
             if (res != null) {
                 String entryName = res.getResourceEntryName(id);
                 if (entryName != null) {
-                    String lower = entryName.toLowerCase();
+                    String lower = entryName.toLowerCase(java.util.Locale.ROOT);
                     for (String token : EXCLUDED_ID_TOKENS) {
                         if (lower.contains(token)) {
                             skip = true;

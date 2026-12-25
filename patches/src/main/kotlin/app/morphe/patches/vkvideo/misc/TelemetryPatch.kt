@@ -29,21 +29,28 @@ internal object MyTrackerTrackEventWithMapFingerprint : Fingerprint(
 @Suppress("unused")
 val telemetryPatch = bytecodePatch(
     name = "Disable telemetry",
-    description = "Disables MyTracker and embedded analytics trackers."
+    description = "Disables MyTracker and embedded analytics trackers.",
+    default = true
 ) {
     compatibleWith(COMPATIBILITY_VK_VIDEO)
 
     execute {
+        var matched = 0
         MyTrackerInitFingerprint.methodOrNull?.apply {
             addInstructions(0, "return-void")
+            matched++
         }
 
         MyTrackerTrackEventFingerprint.methodOrNull?.apply {
             addInstructions(0, "return-void")
+            matched++
         }
 
         MyTrackerTrackEventWithMapFingerprint.methodOrNull?.apply {
             addInstructions(0, "return-void")
+            matched++
         }
+
+        println("TelemetryPatch: neutralized $matched/3 MyTracker method(s)")
     }
 }

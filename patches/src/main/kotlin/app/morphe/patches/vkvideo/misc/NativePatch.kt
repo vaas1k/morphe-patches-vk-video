@@ -53,6 +53,9 @@ private class Elf64(private val bytes: ByteArray) {
         val programHeaderOffset = bytes.u64(0x20)
         val programHeaderSize = bytes.u16(0x36).toLong()
         val programHeaderCount = bytes.u16(0x38).toLong()
+        require(programHeaderSize >= 56 && programHeaderOffset >= 0 && programHeaderOffset + programHeaderCount * programHeaderSize <= bytes.size) {
+            "invalid program header table"
+        }
         loads = (0 until programHeaderCount)
             .map { index -> programHeaderOffset + index * programHeaderSize }
             .filter { bytes.u32(it) == 1 /* PT_LOAD */ }
@@ -61,6 +64,9 @@ private class Elf64(private val bytes: ByteArray) {
         val sectionHeaderOffset = bytes.u64(0x28)
         val sectionHeaderSize = bytes.u16(0x3A).toLong()
         val sectionHeaderCount = bytes.u16(0x3C).toLong()
+        require(sectionHeaderSize >= 64 && sectionHeaderOffset >= 0 && sectionHeaderOffset + sectionHeaderCount * sectionHeaderSize <= bytes.size) {
+            "invalid section header table"
+        }
         sections = (0 until sectionHeaderCount).map { index ->
             val header = sectionHeaderOffset + index * sectionHeaderSize
             Section(
@@ -72,7 +78,9 @@ private class Elf64(private val bytes: ByteArray) {
                 entrySize = bytes.u64(header + 0x38),
             )
         }
-        sectionNamesOffset = sections[bytes.u16(0x3E)].offset.toInt()
+        val sectionNamesIndex = bytes.u16(0x3E)
+        require(sectionNamesIndex in sections.indices) { "invalid section names index" }
+        sectionNamesOffset = sections[sectionNamesIndex].offset.toInt()
     }
 
     fun toFileOffset(virtualAddress: Long): Int? = loads
@@ -84,7 +92,11 @@ private class Elf64(private val bytes: ByteArray) {
         val plt = named(".plt") ?: return null
         val rela = named(".rela.plt") ?: return null
         val symbolTable = named(".dynsym") ?: return null
+        if (rela.entrySize <= 0L || symbolTable.link !in sections.indices) return null
         val strings = sections[symbolTable.link]
+        if (rela.offset < 0 || rela.offset + rela.size > bytes.size) return null
+        if (symbolTable.offset < 0 || symbolTable.offset + symbolTable.size > bytes.size) return null
+        if (strings.offset < 0 || strings.offset + strings.size > bytes.size) return null
 
         val entryCount = (rela.size / rela.entrySize).toInt()
         val symbolCount = (symbolTable.size / 24).toInt()

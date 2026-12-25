@@ -62,14 +62,37 @@ val videoQualityPatch = bytecodePatch(
     execute {
         val suffix = qualitySuffixes[qualityOption.value] ?: "1080"
 
-        OneVideoPlayerQualityExtCFingerprint.methodOrNull?.apply {
-            addInstructions(
+        val setterMethod = OneVideoPlayerQualityExtCFingerprint.methodOrNull
+        if (setterMethod != null) {
+            val extClassName = setterMethod.definingClass.removePrefix("L").removeSuffix(";").replace('/', '.')
+            val extMethodName = setterMethod.name
+
+            setterMethod.addInstructions(
                 0,
                 """
                     invoke-static { p0, p1 }, $EXTENSION_CLASS->getPreferredQuality$suffix(Ljava/lang/Object;I)I
                     move-result p1
                 """
             )
+
+            mutableClassDefBy(EXTENSION_CLASS).methods.apply {
+                firstOrNull { it.name == "qualityExtClassName" }?.addInstructions(
+                    0,
+                    """
+                        const-string v0, "$extClassName"
+                        return-object v0
+                    """
+                )
+                firstOrNull { it.name == "qualityExtMethodName" }?.addInstructions(
+                    0,
+                    """
+                        const-string v0, "$extMethodName"
+                        return-object v0
+                    """
+                )
+            }
+        } else {
+            println("WARNING: OneVideoPlayerQualityExt setter not found - preferred quality not applied")
         }
 
         // In Auto mode the display hook always returns null, and writing its result into v0 would

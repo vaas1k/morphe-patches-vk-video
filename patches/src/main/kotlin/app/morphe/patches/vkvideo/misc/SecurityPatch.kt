@@ -40,20 +40,27 @@ val securityPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_VK_VIDEO)
 
     execute {
-        AuthBridgeIllegalAccessFingerprint.methodOrNull?.apply {
+        val authMatched = AuthBridgeIllegalAccessFingerprint.methodOrNull?.apply {
             addInstructions(0, "return-void")
-        }
+        } != null
 
-        BuildInfoIsOfficialFingerprint.methodOrNull?.apply {
+        val buildInfoMatched = BuildInfoIsOfficialFingerprint.methodOrNull?.apply {
             addInstructions(0, "const/4 v0, 0x1\nreturn v0")
-        }
+        } != null
 
-        HijackingAppsTaskFingerprint.methodOrNull?.apply {
+        val hijackingMatched = HijackingAppsTaskFingerprint.methodOrNull?.apply {
             addInstructions(0, "const/4 v0, 0x0\nreturn-object v0")
-        }
+        } != null
 
-        DeviceStateIsVpnFingerprint.methodOrNull?.apply {
+        val vpnMatched = DeviceStateIsVpnFingerprint.methodOrNull?.apply {
             addInstructions(0, "const/4 v0, 0x0\nreturn v0")
-        }
+        } != null
+
+        println(
+            "SecurityPatch: AuthBridge=${if (authMatched) "matched" else "MISS"}, " +
+                "BuildInfo=${if (buildInfoMatched) "matched" else "MISS"}, " +
+                "HijackingAppsTask=${if (hijackingMatched) "matched" else "MISS"}, " +
+                "DeviceState=${if (vpnMatched) "matched" else "MISS"}"
+        )
     }
 }

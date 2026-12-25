@@ -7,7 +7,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val REPOSITORY_SOURCE = "VideoAdBannerRepositoryImpl.kt"
-private const val EVENT_SUBJECT = "Lio/reactivex/rxjava3/subjects/b;"
+private const val EVENT_SUBJECT_PREFIX = "Lio/reactivex/rxjava3/subjects/"
 
 @Suppress("unused")
 val videoBannerAdsPatch = bytecodePatch(
@@ -30,7 +30,7 @@ val videoBannerAdsPatch = bytecodePatch(
                 val pushesEvent = method.implementation?.instructions?.any { instruction ->
                     val reference = (instruction as? ReferenceInstruction)?.reference
                     reference is MethodReference &&
-                        reference.definingClass == EVENT_SUBJECT &&
+                        reference.definingClass.startsWith(EVENT_SUBJECT_PREFIX) &&
                         reference.name == "onNext"
                 } ?: false
                 if (!pushesEvent) continue

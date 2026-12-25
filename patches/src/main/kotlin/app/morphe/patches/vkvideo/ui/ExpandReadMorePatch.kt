@@ -75,23 +75,59 @@ val expandReadMorePatch = bytecodePatch(
         var expandableGroupMatched = false
         var appCompatOnMeasureMatched = false
 
-        val classes = mutableListOf<ClassDef>()
-        classDefForEach { classes.add(it) }
+        var ellipsizeHelperCls: ClassDef? = null
+        var aboutVideoRedesignCls: ClassDef? = null
+        var composeExpandableCls: ClassDef? = null
+        val commentExpandableClasses = mutableListOf<ClassDef>()
+        var baseExpandableCls: ClassDef? = null
+
+        classDefForEach { cls ->
+            when (cls.sourceFile) {
+                "TextViewEllipsizeEnd.kt" -> if (ellipsizeHelperCls == null && cls.type != "Lcom/vk/core/view/TextViewEllipsizeEnd;") {
+                    ellipsizeHelperCls = cls
+                }
+                "AboutVideoDescriptionRedesignDelegate.kt" -> if (aboutVideoRedesignCls == null && cls.fields.any { it.type == "Lcom/vk/core/view/TextViewEllipsizeEnd;" }) {
+                    aboutVideoRedesignCls = cls
+                }
+                "VkExpandableText.kt" -> if (composeExpandableCls == null && cls.methods.any { m ->
+                        AccessFlags.STATIC.isSet(m.accessFlags) &&
+                            m.parameterTypes.size >= 18 &&
+                            m.parameterTypes[1].toString() == "Z" &&
+                            findConsecutiveParams(
+                                m.parameterTypes,
+                                listOf("I", "I", "Ljava/lang/String;", "Ljava/lang/String;")
+                            ) >= 0
+                    }
+                ) {
+                    composeExpandableCls = cls
+                }
+                "CommentExpandableText.kt" -> if (!cls.type.contains("\$")) {
+                    commentExpandableClasses.add(cls)
+                }
+                "BaseExpandableText.kt" -> if (baseExpandableCls == null && !cls.type.contains("\$") && cls.methods.any {
+                        it.name == "setShouldTruncate" &&
+                            it.returnType == "V" &&
+                            it.parameterTypes.map(CharSequence::toString) == listOf("Z")
+                    }
+                ) {
+                    baseExpandableCls = cls
+                }
+            }
+        }
 
         // 1. TextViewEllipsizeEnd helper (Lm62/d0;->a(IIZ)Ljava/lang/CharSequence;)
-        for (cls in classes) {
-            if (cls.sourceFile != "TextViewEllipsizeEnd.kt" || cls.type == "Lcom/vk/core/view/TextViewEllipsizeEnd;") continue
-            val textViewField = cls.fields.firstOrNull { it.type == "Landroid/widget/TextView;" } ?: continue
-            val widthField = cls.fields.firstOrNull { it.type == "I" } ?: continue
+        ellipsizeHelperCls?.let { cls ->
+            val textViewField = cls.fields.firstOrNull { it.type == "Landroid/widget/TextView;" } ?: return@let
+            val widthField = cls.fields.firstOrNull { it.type == "I" } ?: return@let
             val charSeqFields = cls.fields.filter { it.type == "Ljava/lang/CharSequence;" }
-            if (charSeqFields.size < 2) continue
+            if (charSeqFields.size < 2) return@let
 
             val method = cls.methods.firstOrNull {
                 it.returnType == "Ljava/lang/CharSequence;" &&
                     it.parameterTypes.map(CharSequence::toString) == listOf("I", "I", "Z")
-            } ?: continue
+            } ?: return@let
 
-            val instructions = method.implementation?.instructions?.toList() ?: continue
+            val instructions = method.implementation?.instructions?.toList() ?: return@let
             var suffixFieldName: String? = null
             var fullTextFieldName: String? = null
 
@@ -158,24 +194,22 @@ val expandReadMorePatch = bytecodePatch(
                 mutableMethod.addInstructions(0, smali)
                 ellipsizeHelperMatched = true
                 println("ExpandReadMorePatch: hooked TextViewEllipsizeEnd helper ${cls.type}->${method.name} (full=$fullTextFieldName, suffix=$suffixFieldName)")
-                break
             }
         }
 
         // 2. AboutVideoDescriptionRedesignDelegate ViewHolder <init>
-        for (cls in classes) {
-            if (cls.sourceFile != "AboutVideoDescriptionRedesignDelegate.kt") continue
-            val titleField = cls.fields.firstOrNull { it.type == "Landroidx/appcompat/widget/AppCompatTextView;" } ?: continue
-            val descField = cls.fields.firstOrNull { it.type == "Lcom/vk/core/view/components/text/links/VkLinkedText;" } ?: continue
-            val ellipsizeField = cls.fields.firstOrNull { it.type == "Lcom/vk/core/view/TextViewEllipsizeEnd;" } ?: continue
+        aboutVideoRedesignCls?.let { cls ->
+            val titleField = cls.fields.firstOrNull { it.type == "Landroidx/appcompat/widget/AppCompatTextView;" } ?: return@let
+            val descField = cls.fields.firstOrNull { it.type == "Lcom/vk/core/view/components/text/links/VkLinkedText;" } ?: return@let
+            val ellipsizeField = cls.fields.firstOrNull { it.type == "Lcom/vk/core/view/TextViewEllipsizeEnd;" } ?: return@let
 
-            val ctor = cls.methods.firstOrNull { it.name == "<init>" } ?: continue
+            val ctor = cls.methods.firstOrNull { it.name == "<init>" } ?: return@let
             val mutableCtor = mutableClassDefBy(cls).methods.first {
                 it.name == "<init>" && it.parameterTypes == ctor.parameterTypes
             }
-            val insns = mutableCtor.implementation?.instructions?.toList() ?: continue
+            val insns = mutableCtor.implementation?.instructions?.toList() ?: return@let
             val retIdx = insns.indexOfLast { it.opcode == Opcode.RETURN_VOID }
-            if (retIdx < 0) continue
+            if (retIdx < 0) return@let
 
             val selfReg = thisRegister(mutableCtor)
             val smali = if (selfReg >= 16) {
@@ -201,12 +235,10 @@ val expandReadMorePatch = bytecodePatch(
             mutableCtor.addInstructions(retIdx, smali)
             aboutVideoRedesignMatched = true
             println("ExpandReadMorePatch: hooked AboutVideoDescriptionRedesignDelegate ${cls.type}-><init> (${titleField.name}, ${descField.name}, ${ellipsizeField.name})")
-            break
         }
 
         // 3a. Compose VkExpandableText (Lcom/vk/core/compose/component/db;->d)
-        for (cls in classes) {
-            if (cls.sourceFile != "VkExpandableText.kt") continue
+        composeExpandableCls?.let { cls ->
             val targetMethod = cls.methods.filter { m ->
                 AccessFlags.STATIC.isSet(m.accessFlags) &&
                     m.parameterTypes.size >= 18 &&
@@ -215,7 +247,7 @@ val expandReadMorePatch = bytecodePatch(
                         m.parameterTypes,
                         listOf("I", "I", "Ljava/lang/String;", "Ljava/lang/String;")
                     ) >= 0
-            }.maxByOrNull { it.parameterTypes.size } ?: continue
+            }.maxByOrNull { it.parameterTypes.size } ?: return@let
 
             val seqIdx = findConsecutiveParams(
                 targetMethod.parameterTypes,
@@ -243,13 +275,11 @@ val expandReadMorePatch = bytecodePatch(
                 )
                 composeExpandableMatched = true
                 println("ExpandReadMorePatch: hooked Compose VkExpandableText ${cls.type}->${mutableMethod.name} (expanded=v$isExpandedReg, maxLines=v$expandedMaxLinesReg, collapse=v$collapseTextReg)")
-                break
             }
         }
 
         // 3b. CommentExpandableText.kt initial state Boolean.FALSE -> Boolean.TRUE
-        for (cls in classes) {
-            if (cls.sourceFile != "CommentExpandableText.kt" || cls.type.contains("\$")) continue
+        for (cls in commentExpandableClasses) {
             for (method in cls.methods) {
                 val insns = method.implementation?.instructions?.toList() ?: continue
                 for (i in 0 until insns.size - 1) {
@@ -278,24 +308,31 @@ val expandReadMorePatch = bytecodePatch(
         }
 
         // 4a. BaseExpandableText.setShouldTruncate(Z)V
-        for (cls in classes) {
-            if (cls.sourceFile != "BaseExpandableText.kt" || cls.type.contains("\$")) continue
+        baseExpandableCls?.let { cls ->
             val m = cls.methods.firstOrNull {
                 it.name == "setShouldTruncate" &&
                     it.returnType == "V" &&
                     it.parameterTypes.map(CharSequence::toString) == listOf("Z")
-            } ?: continue
+            } ?: return@let
             val mutableMethod = mutableClassDefBy(cls).methods.first {
                 it.name == m.name && it.parameterTypes == m.parameterTypes
             }
-            mutableMethod.addInstructions(0, "const/4 p1, 0x0")
+            val argReg = paramRegister(mutableMethod, 0)
+            val smali = if (argReg >= 16) {
+                """
+                    const/4 v0, 0x0
+                    move/from16 v$argReg, v0
+                """
+            } else {
+                "const/4 p1, 0x0"
+            }
+            mutableMethod.addInstructions(0, smali)
             baseExpandableMatched = true
             println("ExpandReadMorePatch: disabled truncation in ${cls.type}->setShouldTruncate(Z)V")
-            break
         }
 
         // 4b. View VkExpandableText collapse method (G()V)
-        classes.firstOrNull { it.type == "Lcom/vk/core/view/components/text/expandable/VkExpandableText;" }?.let { cls ->
+        classDefByOrNull("Lcom/vk/core/view/components/text/expandable/VkExpandableText;")?.let { cls ->
             val collapseMethod = cls.methods.firstOrNull { m ->
                 m.returnType == "V" && m.parameterTypes.isEmpty() && run {
                     val insns = m.implementation?.instructions?.toList() ?: return@run false
@@ -341,7 +378,7 @@ val expandReadMorePatch = bytecodePatch(
         }
 
         // 5. ExpandableTextViewGroup.setMaxLines(I)V + onMeasure(II)V
-        classes.firstOrNull { it.type == "Lcom/vk/core/view/ExpandableTextViewGroup;" }?.let { cls ->
+        classDefByOrNull("Lcom/vk/core/view/ExpandableTextViewGroup;")?.let { cls ->
             val setMax = cls.methods.firstOrNull {
                 it.name == "setMaxLines" &&
                     it.returnType == "V" &&
@@ -380,7 +417,7 @@ val expandReadMorePatch = bytecodePatch(
         }
 
         // 6. AppCompatTextView.onMeasure(II)V
-        classes.firstOrNull { it.type == "Landroidx/appcompat/widget/AppCompatTextView;" }?.let { cls ->
+        classDefByOrNull("Landroidx/appcompat/widget/AppCompatTextView;")?.let { cls ->
             val onMeasure = cls.methods.firstOrNull {
                 it.name == "onMeasure" &&
                     it.returnType == "V" &&
