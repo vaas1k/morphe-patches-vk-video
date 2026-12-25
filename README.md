@@ -20,9 +20,10 @@
 
 | Файл | Описание | Ссылка |
 |---|---|---|
-| `patches-1.7.1.mpp` | Бандл патчей Morphe для «VK Видео» | [Скачать](https://github.com/vaas1k/morphe-patches-vk-video/releases/download/v1.7.1/patches-1.7.1.mpp) |
+| `patches-1.8.0.mpp` | Бандл патчей Morphe для «VK Видео» и Android TV | [Скачать](https://github.com/vaas1k/morphe-patches-vk-video/releases/download/v1.8.0/patches-1.8.0.mpp) |
 
-> Поддерживаемые версии VK Видео: **2.4**, **2.3**, **2.2**, **2.0**, **1.168**.
+> Поддерживаемые версии VK Видео: **2.4**, **2.3**, **2.2**, **2.0**, **1.168**.  
+> Поддерживаемые версии VK Видео для Android TV (`com.vk.tv`): **2.129**.
 
 ## 🛡️ Проверка на вирусы
 

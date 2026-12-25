@@ -4,6 +4,9 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO
+import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO_TV
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 // VideoAdvertisementsRepositoryImpl
 internal object VideoAdvertisementsRepoGFingerprint : Fingerprint(
@@ -41,8 +44,10 @@ internal object VideoAdLayoutAFingerprint : Fingerprint(
     definingClass = "Lcom/vk/libvideo/design/view/ad/VideoAdLayout;",
     returnType = "V",
     custom = { method, _ ->
-        method.name != "<init>" &&
-            method.parameterTypes.lastOrNull()?.toString() == "Lkotlin/Lazy;"
+        method.name == "bind" || (
+            method.name != "<init>" &&
+                method.parameterTypes.lastOrNull()?.toString() == "Lkotlin/Lazy;"
+            )
     }
 )
 
@@ -114,6 +119,7 @@ val videoAdsPatch = bytecodePatch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_VK_VIDEO)
+    compatibleWith(COMPATIBILITY_VK_VIDEO_TV)
 
     execute {
         // Prevent VideoAdvertisementsRepositoryImpl from loading ads
@@ -178,5 +184,109 @@ val videoAdsPatch = bytecodePatch(
         } != null
 
         println("VideoAdsPatch: VideoAdLayout=${if (adLayoutPatched) "matched" else "MISS"}, VideoGrowthTrapLauncher=${if (trapLauncherPatched) "matched" else "MISS"}")
+
+        // Android TV (com.vk.tv) ad hooks
+        var tvAdsGates = 0
+        var tvAdsStarts = 0
+        var tvAdsRequests = 0
+        var tvVitrinaHooks = 0
+        var tvPauseBannerHooks = 0
+        var tvAdsFreeSnackbarHooks = 0
+
+        fun hasAnyString(method: com.android.tools.smali.dexlib2.iface.Method, needles: Set<String>): Boolean {
+            val instructions = method.implementation?.instructions ?: return false
+            return instructions.any { ins ->
+                val ref = (ins as? ReferenceInstruction)?.reference as? StringReference
+                ref != null && ref.string in needles
+            }
+        }
+
+        classDefForEach { classDef ->
+            val src = classDef.sourceFile ?: return@classDefForEach
+            val type = classDef.type
+            when (src) {
+                "TvPlayerAdsDelegate.kt" -> {
+                    val isTvAdsDelegate = type.startsWith("Lcom/vk/tv/features/player/presentation/ads/") ||
+                        type.startsWith("Lcom/vk/tv/features/redesign/player/ads/")
+                    if (!isTvAdsDelegate) return@classDefForEach
+                    for (method in mutableClassDefBy(classDef).methods) {
+                        val params = method.parameterTypes.map(CharSequence::toString)
+                        if (method.returnType == "Z" &&
+                            params == listOf("Lcom/vk/dto/common/AdSection;", "Ljava/lang/Float;")
+                        ) {
+                            method.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
+                            tvAdsGates++
+                        } else if (method.returnType == "V" && hasAnyString(method, setOf("fullscreenOn"))) {
+                            method.addInstructions(0, "return-void")
+                            tvAdsStarts++
+                        } else if (method.returnType == "V" &&
+                            hasAnyString(method, setOf("request_preroll", "request_midroll", "request_postroll"))
+                        ) {
+                            method.addInstructions(0, "return-void")
+                            tvAdsRequests++
+                        }
+                    }
+                }
+                "AdsCoordinator.kt" -> {
+                    if (type.contains("$")) return@classDefForEach
+                    for (method in mutableClassDefBy(classDef).methods) {
+                        val params = method.parameterTypes.map(CharSequence::toString)
+                        if (method.returnType == "V" &&
+                            (params == listOf("Ljava/util/List;") || params == listOf("J"))
+                        ) {
+                            method.addInstructions(0, "return-void")
+                            tvVitrinaHooks++
+                        }
+                    }
+                }
+                "TvVitrinaAdsActor.kt" -> {
+                    if (type.contains("$")) return@classDefForEach
+                    for (method in mutableClassDefBy(classDef).methods) {
+                        val params = method.parameterTypes.map(CharSequence::toString)
+                        if (method.returnType == "V" &&
+                            params.size == 1 &&
+                            params[0].startsWith("Lcom/vk/tv/features/player/presentation/ads/vitrina/")
+                        ) {
+                            method.addInstructions(0, "return-void")
+                            tvVitrinaHooks++
+                        }
+                    }
+                }
+                "TvPauseAdBannerInteractorImpl.kt" -> {
+                    if (type.contains("$")) return@classDefForEach
+                    for (method in mutableClassDefBy(classDef).methods) {
+                        val params = method.parameterTypes.map(CharSequence::toString)
+                        if (method.returnType == "Z" && params.size == 1) {
+                            method.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
+                            tvPauseBannerHooks++
+                        } else if (method.returnType == "V" &&
+                            params == listOf("Ljava/lang/String;", "Ljava/lang/Long;", "J")
+                        ) {
+                            method.addInstructions(0, "return-void")
+                            tvPauseBannerHooks++
+                        }
+                    }
+                }
+                "TvAdsFreeSubscriptionInteractorImpl.kt" -> {
+                    if (type.contains("$")) return@classDefForEach
+                    for (method in mutableClassDefBy(classDef).methods) {
+                        if (method.returnType == "Z" &&
+                            method.parameterTypes.isEmpty() &&
+                            hasAnyString(method, setOf("pref_key_ads_free_snackbar_show"))
+                        ) {
+                            method.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
+                            tvAdsFreeSnackbarHooks++
+                        }
+                    }
+                }
+            }
+        }
+
+        if (tvAdsGates + tvAdsStarts + tvAdsRequests + tvVitrinaHooks + tvPauseBannerHooks + tvAdsFreeSnackbarHooks > 0) {
+            println(
+                "VideoAdsPatch (TV): gates=$tvAdsGates, starts=$tvAdsStarts, requests=$tvAdsRequests, " +
+                    "vitrina=$tvVitrinaHooks, pauseBanner=$tvPauseBannerHooks, adsFreeSnackbar=$tvAdsFreeSnackbarHooks"
+            )
+        }
     }
 }

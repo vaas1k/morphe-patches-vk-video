@@ -6,6 +6,21 @@ import app.morphe.patcher.patch.Compatibility
 
 object Constants {
     const val VK_VIDEO_PACKAGE_NAME = "com.vk.vkvideo"
+    const val VK_VIDEO_TV_PACKAGE_NAME = "com.vk.tv"
+
+    val COMPATIBILITY_VK_VIDEO_TV = Compatibility(
+        name = "VK Video for Android TV",
+        packageName = VK_VIDEO_TV_PACKAGE_NAME,
+        apkFileType = ApkFileType.APK,
+        appIconColor = 0x0077FF,
+        targets = listOf(
+            AppTarget(
+                version = "2.129",
+                minSdk = 28,
+                isExperimental = false
+            )
+        )
+    )
 
     val COMPATIBILITY_VK_VIDEO = Compatibility(
         name = "VK Video",

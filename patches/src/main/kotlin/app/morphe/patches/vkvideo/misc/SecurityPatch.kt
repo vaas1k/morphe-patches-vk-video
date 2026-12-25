@@ -2,9 +2,15 @@ package app.morphe.patches.vkvideo.misc
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO
+import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO_TV
 import app.morphe.patches.vkvideo.shared.references
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 internal object AuthBridgeIllegalAccessFingerprint : Fingerprint(
     returnType = "V",
@@ -38,6 +44,7 @@ val securityPatch = bytecodePatch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_VK_VIDEO)
+    compatibleWith(COMPATIBILITY_VK_VIDEO_TV)
 
     execute {
         val authMatched = AuthBridgeIllegalAccessFingerprint.methodOrNull?.apply {
@@ -56,11 +63,31 @@ val securityPatch = bytecodePatch(
             addInstructions(0, "const/4 v0, 0x0\nreturn v0")
         } != null
 
+        // Android TV VPNDetectionUseCase.kt interface regex neutralization
+        var tvVpnRegexPatched = 0
+        classDefForEach { classDef ->
+            if (classDef.sourceFile != "VPNDetectionUseCase.kt") return@classDefForEach
+            for (method in mutableClassDefBy(classDef).methods) {
+                val instructions = method.implementation?.instructions?.toList() ?: continue
+                instructions.forEachIndexed { index, instruction ->
+                    if (instruction.opcode != Opcode.CONST_STRING && instruction.opcode != Opcode.CONST_STRING_JUMBO) {
+                        return@forEachIndexed
+                    }
+                    val ref = (instruction as? ReferenceInstruction)?.reference as? StringReference ?: return@forEachIndexed
+                    if (ref.string != "(wg|pptp|ppp|tun)\\d+") return@forEachIndexed
+                    val register = (instruction as OneRegisterInstruction).registerA
+                    method.replaceInstruction(index, "const-string v$register, \"(?!)\"")
+                    tvVpnRegexPatched++
+                }
+            }
+        }
+
         println(
             "SecurityPatch: AuthBridge=${if (authMatched) "matched" else "MISS"}, " +
                 "BuildInfo=${if (buildInfoMatched) "matched" else "MISS"}, " +
                 "HijackingAppsTask=${if (hijackingMatched) "matched" else "MISS"}, " +
-                "DeviceState=${if (vpnMatched) "matched" else "MISS"}"
+                "DeviceState=${if (vpnMatched) "matched" else "MISS"}, " +
+                "TvVpnRegex=$tvVpnRegexPatched"
         )
     }
 }

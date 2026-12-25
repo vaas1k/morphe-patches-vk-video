@@ -5,6 +5,7 @@ import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO
+import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO_TV
 import org.w3c.dom.Element
 
 private const val BACKGROUND_LAYER = "res/drawable/ic_launcher_background.xml"
@@ -144,6 +145,7 @@ val iconColorPatch = resourcePatch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_VK_VIDEO)
+    compatibleWith(COMPATIBILITY_VK_VIDEO_TV)
 
     val backgroundColor: Option<String> = stringOption(
         key = "backgroundColor",
@@ -171,6 +173,29 @@ val iconColorPatch = resourcePatch(
             recolorLayer(FOREGROUND_LAYER, fg)
         } else {
             recolorAdaptiveV2(bg, fg)
+        }
+
+        // Recolor Android TV leanback banner background when present
+        val tvBanners = listOf(
+            "res/drawable/tv_banner.xml",
+            "res/drawable-ru/tv_banner.xml",
+        )
+        for (bannerPath in tvBanners) {
+            if (!get(bannerPath).exists()) continue
+            var updated = 0
+            document(bannerPath).use { doc ->
+                val paths = doc.getElementsByTagName("path")
+                for (i in 0 until paths.length) {
+                    val el = paths.item(i) as? Element ?: continue
+                    val pd = el.getAttribute("android:pathData").trim()
+                    val fc = el.getAttribute("android:fillColor").lowercase()
+                    if (pd == "M0,0h320v180h-320z" || fc == "#ff0a0a0a" || fc == "#0a0a0a") {
+                        el.setAttribute("android:fillColor", bg)
+                        updated++
+                    }
+                }
+            }
+            println("IconColorPatch: recolored $updated background path(s) in $bannerPath to $bg")
         }
     }
 }

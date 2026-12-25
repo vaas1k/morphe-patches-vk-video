@@ -19,6 +19,18 @@ private val qualitySuffixes = mapOf(
     "360" to "360",
 )
 
+// Values persisted by <=1.7.1 when the option map had labels and values inverted.
+private val legacyQualityAliases = mapOf(
+    "Auto (player default)" to "auto",
+    "1080p Full HD" to "1080",
+    "720p HD" to "720",
+    "480p" to "480",
+    "360p" to "360",
+)
+
+private fun normalizeQuality(value: String?): String? =
+    legacyQualityAliases[value] ?: value
+
 // OneVideoPlayerQualityExt
 // c: sets player quality, receives (OneVideoPlayer, int)
 internal object OneVideoPlayerQualityExtCFingerprint : Fingerprint(
@@ -48,19 +60,19 @@ val videoQualityPatch = bytecodePatch(
         key = "quality",
         default = "1080",
         values = mapOf(
-            "auto" to "Auto (player default)",
-            "1080" to "1080p Full HD",
-            "720" to "720p HD",
-            "480" to "480p",
-            "360" to "360p",
+            "Auto (player default)" to "auto",
+            "1080p Full HD" to "1080",
+            "720p HD" to "720",
+            "480p" to "480",
+            "360p" to "360",
         ),
         title = "Preferred quality",
         description = "Resolution applied when a video starts. A quality picked manually in the player is kept.",
         required = true,
-    ) { it == null || qualitySuffixes.containsKey(it) }
+    ) { it == null || qualitySuffixes.containsKey(normalizeQuality(it)) }
 
     execute {
-        val suffix = qualitySuffixes[qualityOption.value] ?: "1080"
+        val suffix = qualitySuffixes[normalizeQuality(qualityOption.value)] ?: "1080"
 
         val setterMethod = OneVideoPlayerQualityExtCFingerprint.methodOrNull
         if (setterMethod != null) {

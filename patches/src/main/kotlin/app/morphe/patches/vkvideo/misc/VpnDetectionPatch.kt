@@ -3,6 +3,7 @@ package app.morphe.patches.vkvideo.misc
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO
+import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO_TV
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
@@ -41,6 +42,7 @@ val vpnDetectionPatch = bytecodePatch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_VK_VIDEO)
+    compatibleWith(COMPATIBILITY_VK_VIDEO_TV)
 
     extendWith("extensions/vkvideo.mpe")
 

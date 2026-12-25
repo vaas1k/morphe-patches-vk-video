@@ -4,6 +4,8 @@ import app.morphe.patcher.patch.Option
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO
+import app.morphe.patches.vkvideo.shared.Constants.COMPATIBILITY_VK_VIDEO_TV
+import app.morphe.patches.vkvideo.shared.Constants.VK_VIDEO_TV_PACKAGE_NAME
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.w3c.dom.NodeList
@@ -29,6 +31,7 @@ val cloneAppPatch = resourcePatch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_VK_VIDEO)
+    compatibleWith(COMPATIBILITY_VK_VIDEO_TV)
 
     dependsOn(tracerManifestPatch)
 
@@ -71,11 +74,12 @@ val cloneAppPatch = resourcePatch(
             }
 
             // Update application label
+            val appLabel = if (packageName == VK_VIDEO_TV_PACKAGE_NAME) "VK Video TV Morphe" else "VK Video Morphe"
             val applications = document.getElementsByTagName("application")
             for (i in 0 until applications.length) {
                 val app = applications.item(i) as? Element ?: continue
                 app.removeAttribute("android:isSplitRequired")
-                app.setAttribute("android:label", "VK Video Morphe")
+                app.setAttribute("android:label", appLabel)
             }
 
             // Update custom permissions
@@ -99,19 +103,20 @@ val cloneAppPatch = resourcePatch(
                 permissionMap[oldName]?.let { up.setAttribute("android:name", it) }
             }
 
-            // Update content providers and authorities
+            // Update content providers and authorities (only under <application>, never <queries>)
             val providers = document.getElementsByTagName("provider").asSequence().map { it as Element }.toList()
             for (provider in providers) {
+                if (provider.parentNode?.nodeName != "application") continue
                 val oldAuth = provider.getAttribute("android:authorities")
                 if (oldAuth.isNotEmpty()) {
                     if (oldAuth.startsWith("@string/")) {
                         providerStringResources.add(oldAuth.removePrefix("@string/"))
                     } else {
                         val newAuth = oldAuth.split(";").joinToString(";") { auth ->
-                            if (auth.startsWith("$packageName.")) {
-                                auth.replaceFirst(packageName, newPackageName)
-                            } else {
-                                "${newPackageName}_$auth"
+                            when {
+                                auth == packageName -> newPackageName
+                                auth.startsWith("$packageName.") -> auth.replaceFirst(packageName, newPackageName)
+                                else -> "${newPackageName}_$auth"
                             }
                         }
                         provider.setAttribute("android:authorities", newAuth)
