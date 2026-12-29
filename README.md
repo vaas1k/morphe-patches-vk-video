@@ -1,3 +1,11 @@
+> [!IMPORTANT]
+> Этот репозиторий **переехал и заархивирован**. Все патчи (YouTube add-on, VK Видео, VK Видео Android TV и VK Zen) теперь собираются в едином монорепозитории **[vaas1k/morphe-patches](https://github.com/vaas1k/morphe-patches)**.
+>
+> Новый URL источника для Morphe Manager:
+> ```text
+> https://raw.githubusercontent.com/vaas1k/morphe-patches/main/patches-bundle.json
+> ```
+
 <div align="center">
 
 <img src="assets/banner.svg" alt="VK Video Morphe" width="100%">
